@@ -29,3 +29,9 @@ gradio_cached_examples/
 nginx/nginx.exe
 nginx/logs/
 nginx/temp/
+
+# 内部文档（不上传 GitHub）
+prompt.md
+PicSeek介绍文档.md
+PicSeek设计文档.md
+tasks/

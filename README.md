@@ -26,12 +26,9 @@
 ### 环境准备
 
 ```bash
-# 方式一：conda（推荐）
+# conda（推荐）
 conda env create -f environment.yml
 conda activate m2-encoder
-
-# 方式二：pip
-pip install -r requirements.txt
 ```
 
 ### 准备图片
