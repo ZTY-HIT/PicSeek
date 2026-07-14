@@ -55,7 +55,7 @@ class TestBuildUI:
 
     def test_build_ui_returns_blocks(self):
         from webui.search_ui import build_ui
-        demo = build_ui(FakeEmbedder(), FakeDB())
+        demo = build_ui(FakeEmbedder(), FakeDB(), nginx_url=None)
         assert demo is not None
         # gr.Blocks 实例
         from gradio import Blocks
