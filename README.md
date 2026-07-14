@@ -2,6 +2,13 @@
 
 基于 **M²-Encoder + Milvus Lite + Gradio** 的本地图片语义检索系统。输入文字描述或上传参考图，秒级返回本地图库中语义最相似的图片。纯 CPU 运行，所有数据不离开本机。
 
+## v1.1 更新日志
+
+- **Ctrl+C 优雅退出**：信号处理 + atexit 钩子，自动清理 Milvus Lite 和端口占用，不会再出现重启 localhost 失败的问题
+- **Nginx 静态图片托管（可选）**：
+ginx_manager.py 管理 Nginx 生命周期，图片可通过 http://localhost:8089/pic/xxx.jpg 访问。未安装 Nginx 时自动降级为本地路径模式
+- **新增 CLI 参数**：--no-nginx（禁用 Nginx）、--nginx-port（自定义端口）、--install-nginx-guide（显示安装指引）
+
 ## 快速开始
 
 ```powershell
@@ -84,7 +91,7 @@ mypy --ignore-missing-imports --follow-imports=skip config.py app.py utils/logge
 - [ ] **异常恢复**：入库中途崩溃后，已入库图片的 Milvus 数据可能不一致。建议加 WAL 或事务回滚语义
 
 ### 部署与运维
-- [ ] **Nginx 静态图片托管**：设计文档中保留但 v1 未实现。未来若需外部访问图片，可几分钟加上
+- [x] **Nginx 静态图片托管** (v1.1 已实现)
 - [ ] **Docker 化**：提供 Dockerfile 一键部署，解决 conda 环境依赖问题
 - [ ] **系统托盘 / 开机自启**：Windows 下最小化到托盘，开机自动启动后台服务
 - [ ] **模型热切换**：支持切换 M²-Encoder-1B / 10B 等更大模型，提升检索精度（需 GPU）
@@ -95,4 +102,4 @@ mypy --ignore-missing-imports --follow-imports=skip config.py app.py utils/logge
 
 ---
 
-> **当前版本**: v1.0 | **测试**: 41 passed | **类型检查**: mypy 0 issues | **代码规范**: ruff 0 errors
+> **当前版本**: v1.1 | **测试**: 41 passed | **类型检查**: mypy 0 issues | **代码规范**: ruff 0 errors

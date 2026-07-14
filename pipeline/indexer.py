@@ -6,7 +6,7 @@
 import glob
 import logging
 import os
-from typing import Any, Callable, Dict, List, Optional, Set
+from typing import Any, Callable, Dict, List, Optional
 
 from PIL import Image
 

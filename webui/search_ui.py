@@ -5,7 +5,7 @@ Gradio Web 搜索界面
 
 import logging
 import os
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, List, Optional, Tuple
 
 import gradio as gr
 
@@ -19,12 +19,14 @@ TOP_K_CHOICES = [1, 2, 5, 10]
 def build_ui(
     embedding_model: Any,
     milvus_client: Any,
+    nginx_url: Optional[str] = None,
 ) -> gr.Blocks:
     """构建 Gradio 界面。
 
     Args:
         embedding_model: M2Embedding 实例。
         milvus_client: MilvusClientWrapper 实例。
+        nginx_url: Nginx 图片托管地址 (如 http://localhost:8089/pic/)，None 则用本地路径。
 
     Returns:
         gr.Blocks 对象，调用 .launch() 启动。
@@ -40,7 +42,7 @@ def build_ui(
         try:
             vec = embedding_model.encode_text(query.strip())
             results = milvus_client.search(vec, top_k=int(top_k))
-            return _format_gallery(results)
+            return _format_gallery(results, nginx_url)
         except Exception:
             logger.exception("文搜图失败")
             return []
@@ -52,7 +54,7 @@ def build_ui(
         try:
             vec = embedding_model.encode_image(image)
             results = milvus_client.search(vec, top_k=int(top_k))
-            return _format_gallery(results)
+            return _format_gallery(results, nginx_url)
         except Exception:
             logger.exception("图搜图失败")
             return []
@@ -61,7 +63,11 @@ def build_ui(
     def get_library_stats() -> str:
         try:
             count = milvus_client.get_count()
-            return f"### 当前图库: **{count}** 张图片\n\n素材目录: `{IMAGE_DIR}`"
+            lines = [f"### 当前图库: **{count}** 张图片"]
+            lines.append(f"\n素材目录: `{IMAGE_DIR}`")
+            if nginx_url:
+                lines.append(f"\nNginx 托管: {nginx_url}")
+            return "\n".join(lines)
         except Exception:
             return "### 图库统计: 获取失败"
 
@@ -123,21 +129,18 @@ def build_ui(
     return demo
 
 
-def _format_gallery(results: List[Dict[str, Any]]) -> List[Tuple[str, str]]:
-    """将检索结果转为 gr.Gallery 所需的格式。
-
-    Args:
-        results: [{"filename": str, "distance": float}, ...]
-
-    Returns:
-        [(绝对路径, 标签), ...]
-    """
+def _format_gallery(
+    results,
+    nginx_url = None,
+):
     if not results:
         return []
-
-    items: List[Tuple[str, str]] = []
+    items = []
     for r in results:
-        abs_path = os.path.join(IMAGE_DIR, r["filename"])
+        if nginx_url:
+            src = nginx_url + r['filename']
+        else:
+            src = os.path.join(IMAGE_DIR, r['filename'])
         label = f"相似度: {r['distance']:.4f}"
-        items.append((abs_path, label))
+        items.append((src, label))
     return items

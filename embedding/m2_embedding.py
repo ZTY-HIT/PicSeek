@@ -1,5 +1,5 @@
 ﻿"""pkg_resources shim for setuptools >= 67 compatibility."""
-import sys as _sys
+import sys as _sys  # noqa: E402
 import types as _types
 
 try:
@@ -16,17 +16,17 @@ M2-Encoder 多模态嵌入模型封装
 提供图片和文本的统一向量化接口，输出 768 维 L2 归一化向量。
 """
 
-import json
-import logging
-import os
-import sys
-from pathlib import Path
-from typing import List, Optional, Union
+import json  # noqa: E402
+import logging  # noqa: E402
+import os  # noqa: E402
+import sys  # noqa: E402
+from pathlib import Path  # noqa: E402
+from typing import List, Optional, Union  # noqa: E402
 
-import numpy as np
-import torch
-import torch.nn.functional as F
-from PIL import Image
+import numpy as np  # noqa: E402
+import torch  # noqa: E402
+import torch.nn.functional as F  # noqa: E402
+from PIL import Image  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
