@@ -25,3 +25,7 @@ pics/*
 
 # Gradio
 gradio_cached_examples/
+# Nginx binary
+nginx/nginx.exe
+nginx/logs/
+nginx/temp/
