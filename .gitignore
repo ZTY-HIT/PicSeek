@@ -1,0 +1,27 @@
+﻿# Milvus 数据 (运行时生成)
+milvus_data/
+
+# 日志
+logs/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# 模型缓存 (文件太大)
+.cache/
+
+# IDE
+.vscode/
+.idea/
+
+# 图片素材 (示例图片如需保留请单独添加例外)
+pics/*
+!pics/.gitkeep
+
+# pytest
+.pytest_cache/
+
+# Gradio
+gradio_cached_examples/
