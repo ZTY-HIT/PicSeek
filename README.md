@@ -45,7 +45,7 @@ PicSeek/
 
 ### 1. 上传代码
 
-`ash
+```bash
 # 在本地（Windows）
 git push
 
@@ -53,15 +53,15 @@ git push
 cd /usr/bestv/zhangtianyi
 git clone <repo_url> PicSeek
 cd PicSeek
-`
+```
 
 ### 2. 创建环境
 
-`ash
+```bash
 conda env create -f environment.yml
 conda activate m2-encoder
 pip install -r requirements.txt
-`
+```
 
 ### 3. 导入数据（仅需一次）
 
@@ -69,10 +69,10 @@ pip install -r requirements.txt
 
 导入 media_pics.csv 中的 ~3400 条素材：
 
-`ash
+```bash
 conda activate m2-encoder
 python scripts/import_csv.py
-`
+```
 
 此脚本会：
 - 从内网 HTTP 下载每张图片 → 本地缓存
@@ -83,12 +83,12 @@ python scripts/import_csv.py
 
 ### 4. 启动服务
 
-`ash
+```bash
 bash run_server.sh start    # 启动
 bash run_server.sh status   # 查看状态
 bash run_server.sh stop     # 停止
 bash run_server.sh restart  # 重启
-`
+```
 
 服务运行于 http://<服务器IP>:8080，API 文档在 /docs。
 
@@ -109,7 +109,7 @@ bash run_server.sh restart  # 重启
 
 ## 本地开发（Windows）
 
-`ash
+```bash
 # conda 环境（CPU only，不需要 GPU）
 conda env create -f environment.yml
 conda activate m2-encoder
@@ -120,7 +120,7 @@ pytest tests/ -v
 
 # 代码质量
 ruff check . && mypy database/ services/ api/ --ignore-missing-imports
-`
+```
 
 ---
 
