@@ -1,0 +1,137 @@
+"""FastAPI router for PicSeek v2.1 (Milvus edition).
+
+All endpoints: /parse, /search/text, /search/feedback, /index, /stats, /health
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from typing import Any
+
+from fastapi import APIRouter, HTTPException
+
+from database.client import PicSeekDB
+from models.schemas import (
+    FeedbackRequest,
+    FeedbackResponse,
+    HealthResponse,
+    IndexRequest,
+    IndexResponse,
+    ParseRequest,
+    ParseResponse,
+    SearchRequest,
+    SearchResponse,
+)
+from services.index_service import index_image
+from services.parse_service import parse_description
+from services.search_service import get_prompt_feedback, search_by_text
+
+logger = logging.getLogger(__name__)
+
+
+def create_router(
+    db: PicSeekDB,
+    embedder: Any,
+    entity_dict: Any,
+    cache_dir: str,
+) -> APIRouter:
+    """Create and configure the FastAPI router with all endpoints.
+
+    Dependencies (db, embedder, entity_dict) are captured via closure.
+    """
+    router = APIRouter(prefix="/api/v1", tags=["PicSeek"])
+
+    # ---- Parse ----
+
+    @router.post("/parse", response_model=ParseResponse)
+    async def parse(request: ParseRequest) -> ParseResponse:
+        """Parse user description and return suggested filters."""
+        try:
+            return await parse_description(
+                description=request.description,
+                category="场景",  # default, user hasn't selected yet
+                entity_dict=entity_dict,
+            )
+        except Exception as e:
+            logger.exception("Parse failed")
+            raise HTTPException(status_code=500, detail=str(e))
+
+    # ---- Search ----
+
+    @router.post("/search/text", response_model=SearchResponse)
+    async def search_text(request: SearchRequest) -> SearchResponse:
+        """Hybrid text-to-image search."""
+        try:
+            return await search_by_text(request, db, embedder)
+        except Exception as e:
+            logger.exception("Search failed")
+            raise HTTPException(status_code=500, detail=str(e))
+
+    @router.post("/search/feedback", response_model=FeedbackResponse)
+    async def search_feedback(request: FeedbackRequest) -> FeedbackResponse:
+        """Get the prompt of an image for user refinement."""
+        try:
+            return await get_prompt_feedback(request, db)
+        except Exception as e:
+            logger.exception("Feedback failed")
+            raise HTTPException(status_code=500, detail=str(e))
+
+    # ---- Index ----
+
+    @router.post("/index", response_model=IndexResponse)
+    async def index(request: IndexRequest) -> IndexResponse:
+        """Index a single image (download -> encode -> upsert)."""
+        try:
+            return await index_image(request, db, embedder, entity_dict, cache_dir)
+        except Exception as e:
+            logger.exception("Index failed")
+            raise HTTPException(status_code=500, detail=str(e))
+
+    # ---- Stats ----
+
+    @router.get("/stats")
+    async def stats() -> dict:
+        """Return database statistics."""
+        try:
+            total = await asyncio.to_thread(db.count)
+            from database.search import CATEGORY_TO_FORGE_TYPES
+            by_type = {}
+            for ft_list in CATEGORY_TO_FORGE_TYPES.values():
+                for ft in ft_list:
+                    cnt = await asyncio.to_thread(
+                        db.count, f'forge_type == "{ft}"'
+                    )
+                    by_type[ft] = cnt
+            return {
+                "total_rows": total,
+                "indexed": total,  # all records with pic_vec in Milvus
+                "by_forge_type": by_type,
+                "entity_count": entity_dict.total_count,
+            }
+        except Exception as e:
+            logger.exception("Stats failed")
+            raise HTTPException(status_code=500, detail=str(e))
+
+    # ---- Health ----
+
+    @router.get("/health", response_model=HealthResponse)
+    async def health() -> HealthResponse:
+        """Health check endpoint."""
+        db_ok = False
+        try:
+            await asyncio.to_thread(db.count)
+            db_ok = True
+        except Exception:
+            pass
+
+        model_ok = embedder is not None
+
+        return HealthResponse(
+            status="ok" if (db_ok and model_ok) else "degraded",
+            db_connected=db_ok,
+            model_loaded=model_ok,
+            entity_count=entity_dict.total_count,
+        )
+
+    return router

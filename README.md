@@ -1,211 +1,174 @@
-﻿# PicSeek — 本地跨模态图文检索
+# PicSeek v2 —— 混合跨模态图片检索微服务
 
 [![Python](https://img.shields.io/badge/python-3.10-blue.svg)](https://www.python.org/)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-30%20passed-brightgreen.svg)](tests/)
+[![Tests](https://img.shields.io/badge/tests-38%20passed-brightgreen.svg)](tests/)
 [![Ruff](https://img.shields.io/badge/ruff-0%20errors-success.svg)](https://github.com/astral-sh/ruff)
 [![Mypy](https://img.shields.io/badge/mypy-0%20issues-success.svg)](https://github.com/python/mypy)
 
-基于 **M²-Encoder + Milvus Lite + Gradio** 的本地图片语义检索系统。输入文字描述或上传参考图，秒级返回本地图库中语义最相似的图片。纯 CPU 运行，所有数据不离开本机。
+**PicSeek** 是一个面向 AIGC 内容生产管线的混合跨模态图片检索微服务。用户输入自然语言描述，系统结合向量相似度（ANN）与精确标量过滤 + 正则匹配，从海量素材库中检索语义最匹配的图片。
+
+v2 将底层数据库从本地 Milvus Lite 升级为 **阿里云 AnalyticDB PostgreSQL（pgvector）**，支持生产级混合检索（向量 + 标量）。
 
 ---
 
-## ✨ 特性
+## 特性
 
-- **文搜图**：输入自然语言描述，检索视觉相似图片
-- **图搜图**：上传参考图片，找到构图/内容相近的素材
-- **跨模态**：文本和图片在同一向量空间，直接比较
-- **纯本地**：模型、数据库、图片全部在本机，隐私安全
-- **CPU-Only**：无需 GPU，普通电脑即可运行
-- **可选 Nginx**：静态图片 HTTP 托管，方便外部访问
+- **文搜图**：自然语言查询，返回视觉语义最相关的图片
+- **混合检索**：向量 ANN → 标量过滤 → 正则模糊匹配，逐层精筛
+- **实体提取**：自动识别用户描述中的场景/角色/道具名称
+- **Prompt 反查**：对任意检索结果，可追溯其原始生成提示词
+- **纯 CPU**：M²-Encoder 完全在 CPU 上推理，无需 GPU
+- **FastAPI 微服务**：RESTful API，自动生成 OpenAPI 文档
+- **全异步 I/O**：asyncpg 连接池 + httpx 异步下载
 
 ---
 
-## 🚀 快速开始
+## 快速开始
 
 ### 环境准备
 
+- Python 3.10
+- Conda 环境 m2-encoder（见 environment.yml）
+- 阿里云 AnalyticDB PostgreSQL 访问权限（需内网/VPN）
+
+### 安装依赖
+
 ```bash
-# conda（推荐）
 conda env create -f environment.yml
 conda activate m2-encoder
+pip install -r requirements.txt
 ```
 
-### 准备图片
+### 数据库初始化
 
-把你想要检索的图片放进 `pics/` 目录：
+目标库需已存在 media_pics 表，且启用 vector 扩展。在数据库上执行以下 DDL（仅需一次）：
 
+```sql
+CREATE EXTENSION IF NOT EXISTS vector;
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+
+ALTER TABLE media_pics ADD COLUMN IF NOT EXISTS pic_vec VECTOR(768);
+ALTER TABLE media_pics ADD COLUMN IF NOT EXISTS indexed_at TIMESTAMP;
+
+CREATE INDEX IF NOT EXISTS idx_pic_vec ON media_pics USING hnsw (pic_vec vector_l2_ops);
+-- 完整索引列表见 PicSeek_v2_设计文档.md 第七章
 ```
-pics/
-├── sunset_beach.jpg
-├── cyberpunk_city.png
-└── cute_cat.webp
-```
 
-### 启动
+### 启动服务
 
 ```bash
 python app.py
 ```
 
-首次启动会下载并加载 M2-Encoder 模型（约 30-60 秒）。然后浏览器打开 `http://localhost:7860`：
-
-1. **素材管理** Tab → 点「扫描新图片并入库」
-2. **文搜图** Tab → 输入文字检索
-3. **图搜图** Tab → 上传图片检索
-
-按 `Ctrl+C` 自动清理退出。
+服务运行于 http://0.0.0.0:8080。浏览器打开 http://localhost:8080/docs 可查看交互式 API 文档。
 
 ---
 
-## 📖 使用指南
+## API 参考
 
-### 三个 Tab
+| 方法 | 端点 | 说明 |
+|--------|----------|-------------|
+| POST | /api/v1/parse | 解析描述 → 返回建议过滤器（图片类型 + 实体提取） |
+| POST | /api/v1/search/text | 混合文搜图（向量 + 标量 + 正则） |
+| POST | /api/v1/search/feedback | 获取某张结果图的原始 prompt |
+| POST | /api/v1/index | 索引单张图片（下载 → 编码 → 入库） |
+| GET | /api/v1/stats | 数据库统计（总数、已索引数、按 forge_type 分布） |
+| GET | /api/v1/health | 健康检查（数据库连通性、模型状态、实体数） |
 
-| Tab | 功能 | 操作 |
-|-----|------|------|
-| 文搜图 | 用文字描述搜图 | 输入 `日落海滩` → 回车 → 查看结果 |
-| 图搜图 | 用参考图片搜图 | 拖拽上传图片 → 自动检索 |
-| 素材管理 | 管理图片库 | 显示总数 → 一键增量入库 |
+### 检索流程（端到端）
 
-### CLI 参数
-
-| 参数 | 说明 | 默认值 |
-|------|------|--------|
-| `--port` | Gradio Web 端口 | 7860 |
-| `--reset-db` | 重建向量数据库 | 关闭 |
-| `--share` | 生成公网临时链接 | 关闭 |
-| `--no-nginx` | 禁用 Nginx | 关闭 |
-| `--nginx-port` | Nginx 端口 | 8089 |
-| `--install-nginx-guide` | 显示 Nginx 安装指引 | — |
-
-```bash
-# 换了一批图片，重建数据库
-python app.py --reset-db
-
-# 自定义端口
-python app.py --port 8888
-```
-
-### Nginx 静态托管（可选）
-
-让你的图片可通过 HTTP 直接访问，方便集成其他工具。
-
-```bash
-# 显示安装指引
-python app.py --install-nginx-guide
-```
-
-简要步骤：
-1. 下载 [nginx for Windows](http://nginx.org/en/download.html)（stable 版）
-2. 将 `nginx.exe` 和 `conf/mime.types` 复制到项目的 `nginx/` 目录
-3. 重启 `python app.py`
-
-### 常见问题
-
-| 问题 | 解决 |
-|------|------|
-| 检索结果为空 | 先去「素材管理」Tab 点入库 |
-| 端口被占用 | v1.1 已自动清理，无需手动处理 |
-| 入库慢 | 正常现象，每张图 CPU 编码约 2-5 秒，增量入库不重复 |
-| 想换图片 | 清空 `pics/` → `python app.py --reset-db` → 重新入库 |
+1. 用户输入描述 → POST /parse 返回写死的图片类型选项（场景/角色/道具）+ 动态提取的实体词
+2. 用户选择类型 + 可选实体过滤 → POST /search/text 带向量 + 标量条件查询
+3. 结果按余弦相似度排序，用户可对任意结果调用 GET /search/feedback 获取原 prompt
+4. 不满意时，用户可基于 prompt 微调后重新生成
 
 ---
 
-## 📁 项目结构
+## 项目结构
 
 ```
 PicSeek/
-├── app.py                     # 主入口
-├── config.py                  # 全局配置
-├── nginx_manager.py           # Nginx 生命周期管理
-├── embedding/                 # M2-Encoder 向量化封装
-├── database/                  # Milvus Lite 数据库封装
-├── pipeline/                  # 图片扫描 & 入库流程
-├── webui/                     # Gradio Web 界面
-├── utils/                     # 日志工具
-├── nginx/                     # Nginx 配置
-│   └── conf/nginx.conf
-├── tests/                     # pytest 单元测试 (30 tests)
-├── pics/                      # ★ 把你的图片放这里
-├── reference/                 # Mentor 参考代码（不参与运行）
-├── .cache/                    # ModelScope 模型缓存
-├── environment.yml            # Conda 环境配置
-├── requirements.txt           # Pip 依赖列表
-├── PicSeek设计文档.md          # 技术设计文档
-├── tasks/                     # 任务清单 & 进度追踪
-└── prompt.md                  # Vibe Coding 编排
+├── app.py                      # FastAPI 入口（lifespan + router）
+├── config.py                   # 全局配置（数据库、模型、API）
+├── models/
+│   └── schemas.py              # Pydantic 请求/响应模型
+├── database/
+│   ├── client.py               # asyncpg 连接池
+│   ├── dict.py                 # 内存实体词典
+│   └── search.py               # SQL 模板 + 标量过滤逻辑
+├── embedding/
+│   └── m2_embedding.py         # M²-Encoder 封装（文本 + 图片编码）
+├── services/
+│   ├── parse_service.py        # 实体提取（含上下文扩展）
+│   ├── search_service.py       # 混合检索（向量 + 标量 + 正则）
+│   ├── index_service.py        # 图片下载 → 编码 → 数据库 UPSERT
+│   └── cache_service.py        # 基于 MD5 的本地图片缓存
+├── api/
+│   └── router.py               # FastAPI 路由（6 个端点）
+├── tests/                      # pytest 单元测试（38/38 通过）
+├── pics/                       # 本地参考图片
+├── reference/                  # Mentor 参考代码（不参与运行）
+├── tasks/                      # 任务拆解与进度追踪
+├── .cache/                     # 模型缓存 + 图片缓存
+├── logs/                       # 应用日志
+├── eval/                       # 评估框架（v1 遗留）
+├── PicSeek_v2_设计文档.md       # 架构设计文档
+├── PicSeek介绍文档.md           # 原始项目介绍
+└── prompt.md                   # Vibe Coding 编排规范
 ```
 
 ---
 
-## 🧪 运行测试
+## 运行测试
 
 ```bash
-# 全量测试（不含 embedding，约 30s）
-pytest tests/test_logger.py tests/test_milvus_client.py tests/test_indexer.py tests/test_webui.py tests/test_app.py -v
+# 非数据库依赖测试（models、database 逻辑、带 mock 的 services）
+pytest tests/test_models.py tests/test_database.py tests/test_parse_service.py tests/test_search_service.py -v
 
-# Embedding 测试（含模型加载，约 60s）
-pytest tests/test_embedding.py -v --timeout=300
-
-# 代码规范
-ruff check config.py embedding/ database/ pipeline/ webui/ app.py utils/ nginx_manager.py
-
-# 类型检查
-mypy --ignore-missing-imports --follow-imports=skip config.py app.py utils/logger.py database/milvus_client.py pipeline/indexer.py webui/search_ui.py nginx_manager.py
+# 代码质量
+ruff check models/ database/ services/ api/ config.py app.py
+mypy models/ database/ services/ api/ config.py app.py --ignore-missing-imports
 ```
 
+**测试结果**：38/38 通过 | ruff 0 错误 | mypy 0 问题
+
 ---
 
-## 🛠 技术栈
+## 技术栈
 
 | 组件 | 选型 | 说明 |
-|------|------|------|
-| 多模态模型 | [M²-Encoder-0.4B](https://www.modelscope.cn/models/M2Cognition/M2-Encoder) | 768 维，中英双语图文对齐 |
-| 向量数据库 | [Milvus Lite](https://milvus.io/) | 嵌入式，数据存本地 SQLite |
-| Web 界面 | [Gradio](https://gradio.app/) | 零前端开发 |
-| 静态文件 | Nginx（可选） | http://localhost:8089/pic/ |
-| 框架 | PyTorch 2.5 (CPU) | 纯 CPU 推理 |
+|-----------|-----------|-------|
+| 多模态模型 | M²-Encoder-0.4B | 768 维，中英双语，CPU 推理 |
+| 向量数据库 | 阿里云 ADB（pgvector） | 混合向量 + 标量检索 |
+| 关系型数据库 | PostgreSQL（asyncpg） | 连接池，异步 I/O |
+| API 框架 | FastAPI + uvicorn | 自动生成 OpenAPI 文档 |
+| 图片缓存 | 本地 MD5 索引缓存 | 减少重复下载 |
+| HTTP 客户端 | httpx | 异步图片下载 |
 
 ---
 
-## 🗺 Roadmap
+## 数据库连接说明
 
-### 功能增强
-- [ ] 相似度阈值过滤（min_score 滑块）
-- [ ] 图片预览点击放大
-- [ ] 入库进度持久化 & 断点续传
-- [ ] 子文件夹递归扫描
-- [ ] 已入库图片删除/管理
-- [ ] 入库结果缩略图可视化
-- [ ] 多模态检索融合（文字 + 图片加权）
+阿里云 AnalyticDB PostgreSQL 实例部署在公司内网（IP：30.100.0.1）。连接前需确保已接入公司 VPN 并将本地 IP 加入白名单。
 
-### 性能优化
-- [ ] True batch inference（当前逐张编码）
-- [ ] 入库前图片 resize 预处理
-- [ ] Milvus 索引参数调优（十万级图库）
-
-### 工程健壮性
-- [ ] 升级 pytorch_lightning 以移除 pkg_resources shim
-- [ ] 配置文件外置（YAML / 环境变量）
-- [ ] 入库异常恢复（WAL / 事务）
-
-### 部署运维
-- [x] Nginx 静态托管 (v1.1)
-- [ ] Docker 化
-- [ ] 系统托盘 / 开机自启
-- [ ] 模型热切换（1B / 10B，需 GPU）
-
-### OCR
-- [ ] 启用 OCR 字段（schema 已预留）
-- [ ] OCR + 语义混合检索
+连接字符串（在 config.py 中配置）：
+`
+postgresql://media_prod:<password>@gp-uf6p5c7b319lzzn10o-master.gpdb.rds.aliyuncs.com:5432/media_info_test
+`
 
 ---
 
-## 📄 License
+## 版本演进
+
+| 版本 | 变更 |
+|--------|-------|
+| v1.0 | Milvus Lite + Gradio，本地单机图文检索 |
+| v1.1 | 增加 Nginx 静态托管、Ctrl+C 清理优化 |
+| **v2.0** | 迁移至阿里云 ADB + FastAPI 微服务，支持混合检索 |
+
+---
+
+## 许可证
 
 MIT
-
----
-
-> **当前版本**: v1.1 | **测试**: 30 passed | **mypy**: 0 issues | **ruff**: 0 errors
