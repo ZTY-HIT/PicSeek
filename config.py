@@ -1,4 +1,4 @@
-"""PicSeek v2.1 — global configuration (Milvus edition)."""
+﻿"""PicSeek v2.1 — global configuration (Milvus edition)."""
 
 import os
 
@@ -13,7 +13,7 @@ MODEL_CACHE_DIR = os.path.join(PROJECT_ROOT, ".cache", "modelscope")
 MODEL_SCOPE_CACHE = MODEL_CACHE_DIR
 
 # ===== Model inference =====
-DEVICE = "cpu"
+import torch as _torch; DEVICE = "cuda" if _torch.cuda.is_available() else "cpu"
 EMBEDDING_DIM = 768
 FLASH_ATTN = False
 PRECISION = 32

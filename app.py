@@ -1,4 +1,4 @@
-"""PicSeek v2.1 — FastAPI microservice (Milvus edition)."""
+﻿"""PicSeek v2.1 — FastAPI microservice (Milvus edition)."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from config import (
     API_HOST,
     API_PORT,
+    DEVICE,
     IMAGE_CACHE_DIR,
     MILVUS_DB_PATH,
 )
@@ -46,7 +47,7 @@ async def lifespan(app: FastAPI):
 
     # Embedding model
     logger.info("Loading M2-Encoder (CPU)...")
-    embedder = M2Embedding()
+    embedder = M2Embedding(device=DEVICE)
     logger.info("M2-Encoder loaded")
 
     # Entity dictionary
