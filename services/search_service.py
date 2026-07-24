@@ -1,4 +1,4 @@
-"""Search service: hybrid retrieval (vector + scalar + like) + prompt feedback."""
+﻿"""Search service: hybrid retrieval (vector + scalar + like) + prompt feedback."""
 
 from __future__ import annotations
 
@@ -36,10 +36,14 @@ async def search_by_text(
     filter_expr = ""
     if request.filters:
         filter_expr = build_filter_expr(
+            company_id=request.filters.company_id,
             category=request.filters.category,
             world_forge_name_like=request.filters.world_forge_name_regex,
             keyword=request.filters.keyword,
         )
+    else:
+        # Even without explicit filters, still isolate by company_id
+        filter_expr = ''  # no filters, search all (should not happen in production)
 
     # Step 3: ANN search (200 candidates) + scalar filter
     rows = await asyncio.to_thread(
@@ -74,6 +78,8 @@ async def search_by_text(
                 forge_type=str(entity.get("forge_type", "")),
                 description=str(entity.get("description", "")),
                 tags=str(entity.get("tags", "")),
+                create_by=str(entity.get("create_by", "")),
+                company_id=str(entity.get("company_id", "")),
                 similarity=round(sim, 4),
             )
         )
@@ -81,7 +87,7 @@ async def search_by_text(
     elapsed = (time.perf_counter() - t0) * 1000.0
 
     # Get total indexed count
-    total = await asyncio.to_thread(db.count, 'pic_vec is not null')
+    total = await asyncio.to_thread(db.count)
 
     return SearchResponse(
         query=request.query,

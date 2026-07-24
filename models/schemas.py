@@ -39,9 +39,10 @@ class ParseResponse(BaseModel):
 # ============================================================
 
 class SearchFilters(BaseModel):
+    company_id: str = Field(..., min_length=1, description="Company ID for multi-tenant isolation (required)")
     category: Optional[str] = Field(None, description="Scene type: 场景/角色/道具")
-    world_forge_name_regex: Optional[str] = Field(None, description="Regex for DB world_forge_name column")
-    keyword: Optional[str] = Field(None, description="Keyword regex on tags + description")
+    world_forge_name_regex: Optional[str] = Field(None, description="Like pattern for DB world_forge_name column")
+    keyword: Optional[str] = Field(None, description="Keyword search on tags + description")
 
 
 class SearchRequest(BaseModel):
@@ -58,6 +59,8 @@ class SearchResultItem(BaseModel):
     forge_type: str = ""
     description: str = ""
     tags: str = ""
+    create_by: str = ""
+    company_id: str = ""
     similarity: float = Field(0.0, ge=0.0, le=1.0)
 
 
@@ -97,6 +100,8 @@ class IndexRequest(BaseModel):
     category: str = Field("", description="场景/角色/道具")
     tags: Optional[str] = Field(None)
     description: Optional[str] = Field(None)
+    create_by: Optional[str] = Field(None, description="Creator user ID")
+    company_id: Optional[str] = Field(None, description="Company ID for multi-tenant isolation")
 
 
 class IndexResponse(BaseModel):

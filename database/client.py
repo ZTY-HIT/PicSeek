@@ -1,4 +1,4 @@
-"""Milvus client wrapper for PicSeek v2.1.
+﻿"""Milvus client wrapper for PicSeek v2.1.
 
 Uses Milvus Lite (embedded) — zero external dependencies, data stored as local file.
 pymilvus MilvusClient is synchronous; wrapped with asyncio.to_thread for FastAPI.
@@ -10,31 +10,15 @@ import logging
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from pymilvus import DataType, MilvusClient
+from pymilvus import MilvusClient
 
 logger = logging.getLogger(__name__)
 
 COLLECTION_NAME = "picseek_v2"
 VECTOR_DIM = 768
 
-
-SCHEMA_FIELDS: List[Dict[str, Any]] = [
-    {"name": "id", "dtype": DataType.INT64, "is_primary": True, "auto_id": True},
-    {"name": "media_file_id", "dtype": DataType.INT64},
-    {"name": "file_name", "dtype": DataType.VARCHAR, "max_length": 512},
-    {"name": "http_path", "dtype": DataType.VARCHAR, "max_length": 1024},
-    {"name": "world_forge_name", "dtype": DataType.VARCHAR, "max_length": 256},
-    {"name": "forge_type", "dtype": DataType.VARCHAR, "max_length": 64},
-    {"name": "category", "dtype": DataType.VARCHAR, "max_length": 32},
-    {"name": "tags", "dtype": DataType.VARCHAR, "max_length": 2048},
-    {"name": "description", "dtype": DataType.VARCHAR, "max_length": 4096},
-    {"name": "prompt", "dtype": DataType.VARCHAR, "max_length": 4096},
-    {"name": "pic_vec", "dtype": DataType.FLOAT_VECTOR, "dim": VECTOR_DIM},
-    {"name": "indexed_at", "dtype": DataType.VARCHAR, "max_length": 64},
-]
-
 INDEX_PARAMS: Dict[str, Any] = {
-    "field_name": "pic_vec",
+    "field_name": "vector",
     "index_type": "HNSW",
     "metric_type": "L2",
     "params": {"M": 16, "efConstruction": 200},
@@ -60,6 +44,7 @@ class PicSeekDB:
         self._client = MilvusClient(self._db_path)
         self._ensure_collection()
         self._ensure_index()
+        self._client.load_collection(COLLECTION_NAME)
         logger.info("Milvus connected: %s", self._db_path)
 
     def close(self) -> None:
@@ -70,47 +55,58 @@ class PicSeekDB:
     # ---- Collection management ----
 
     def _ensure_collection(self) -> None:
-        """Create collection if it doesn't exist."""
+        """Create collection if it doesn't exist.
+
+        Uses dimension mode with enable_dynamic_field=True so all scalar
+        fields (create_by, company_id, etc.) are auto-accepted without
+        needing explicit schema definition.  Avoids pymilvus 3.x bug
+        where passing both `dimension` and `fields` causes a
+        `CollectionSchema.__init__(...) multiple values for 'fields'` error.
+        """
         assert self._client is not None
         if self._client.has_collection(COLLECTION_NAME):
             logger.info("Collection '%s' exists", COLLECTION_NAME)
             return
+
         self._client.create_collection(
             collection_name=COLLECTION_NAME,
             dimension=VECTOR_DIM,
             metric_type="L2",
             auto_id=True,
-            enable_dynamic_field=False,
-            fields=SCHEMA_FIELDS,
+            enable_dynamic_field=True,
         )
-        logger.info("Collection '%s' created", COLLECTION_NAME)
+        logger.info("Collection '%s' created (dynamic fields)", COLLECTION_NAME)
 
     def _ensure_index(self) -> None:
-        """Create HNSW index if not already indexed."""
+        """Create HNSW index if not already indexed.
+
+        Index creation is best-effort; searches work without it (just slower).
+        """
         assert self._client is not None
         try:
             idx_info = self._client.list_indexes(COLLECTION_NAME)
-            if any(i.get("field_name") == "pic_vec" for i in idx_info):
-                logger.info("Index already exists on pic_vec")
+            if any(i.get("field_name") == "vector" for i in idx_info):
+                logger.info("Index already exists on vector")
                 return
         except Exception:
-            pass  # collection may not have any indexes yet
-        self._client.create_index(
-            collection_name=COLLECTION_NAME,
-            index_params=[INDEX_PARAMS],
-        )
-        # Also create scalar indexes
-        self._client.create_scalar_index(
-            collection_name=COLLECTION_NAME,
-            field_name="media_file_id",
-            index_type="STL_SORT",
-        )
-        self._client.create_scalar_index(
-            collection_name=COLLECTION_NAME,
-            field_name="forge_type",
-            index_type="STL_SORT",
-        )
-        logger.info("Indexes created")
+            pass
+
+        try:
+            from pymilvus.milvus_client.types import IndexParams as _IndexParams
+            ip = _IndexParams()
+            ip.add_index(
+                field_name="vector",
+                index_type="HNSW",
+                metric_type="L2",
+                params={"M": 16, "efConstruction": 200},
+            )
+            self._client.create_index(
+                collection_name=COLLECTION_NAME,
+                index_params=ip,
+            )
+            logger.info("HNSW index created")
+        except Exception as e:
+            logger.warning("Index creation skipped: %s (search still works, just slower)", e)
 
     # ---- CRUD ----
 
@@ -161,7 +157,7 @@ class PicSeekDB:
             output_fields = [
                 "media_file_id", "http_path", "file_name",
                 "world_forge_name", "forge_type", "category",
-                "tags", "description", "prompt",
+                "tags", "description", "prompt", "create_by", "company_id",
             ]
         kwargs: Dict[str, Any] = {
             "collection_name": COLLECTION_NAME,
@@ -202,8 +198,11 @@ class PicSeekDB:
         assert self._client is not None
         kwargs: Dict[str, Any] = {
             "collection_name": COLLECTION_NAME,
-            "filter": filter_expr,
+            "output_fields": ["media_file_id"],
+            "limit": 100000,
         }
+        if filter_expr:
+            kwargs["filter"] = filter_expr
         results = self._client.query(**kwargs)  # type: ignore[arg-type]
         return len(results)
 

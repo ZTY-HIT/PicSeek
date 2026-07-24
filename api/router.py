@@ -61,7 +61,9 @@ def create_router(
 
     @router.post("/search/text", response_model=SearchResponse)
     async def search_text(request: SearchRequest) -> SearchResponse:
-        """Hybrid text-to-image search."""
+        """Hybrid text-to-image search (requires company_id in filters for multi-tenant isolation)."""
+        if request.filters is None or not request.filters.company_id:
+            raise HTTPException(status_code=400, detail="company_id is required in filters")
         try:
             return await search_by_text(request, db, embedder)
         except Exception as e:
@@ -105,7 +107,7 @@ def create_router(
                     by_type[ft] = cnt
             return {
                 "total_rows": total,
-                "indexed": total,  # all records with pic_vec in Milvus
+                "indexed": total,  # all records with vector in Milvus
                 "by_forge_type": by_type,
                 "entity_count": entity_dict.total_count,
             }

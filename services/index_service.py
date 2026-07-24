@@ -49,7 +49,7 @@ async def index_image(
         "tags": request.tags or "",
         "description": request.description or "",
         "prompt": "",  # populated by CSV import, not indexing
-        "pic_vec": vec_list,
+        "vector": vec_list,
         "indexed_at": time.strftime("%Y-%m-%d %H:%M:%S"),
     }
     await asyncio.to_thread(db.upsert_by_media_id, request.media_file_id, data)

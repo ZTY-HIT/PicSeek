@@ -37,7 +37,12 @@ async def ensure_cached(http_path: str, cache_dir: str) -> str:
         return local
 
     logger.info("Downloading: %s", http_path)
-    async with httpx.AsyncClient(timeout=30.0) as client:
+    async with httpx.AsyncClient(
+        timeout=httpx.Timeout(60.0, connect=15.0),
+        follow_redirects=True,
+        trust_env=False,
+        headers={"User-Agent": "PicSeek/2.1"},
+    ) as client:
         resp = await client.get(http_path)
         resp.raise_for_status()
 

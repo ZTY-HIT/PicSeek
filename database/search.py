@@ -18,6 +18,7 @@ def category_to_forge_types(category: str) -> List[str]:
 
 
 def build_filter_expr(
+    company_id: str,
     category: Optional[str] = None,
     world_forge_name_like: Optional[str] = None,
     keyword: Optional[str] = None,
@@ -28,6 +29,9 @@ def build_filter_expr(
     equivalent to PostgreSQL `~` regex for our use case).
     """
     parts: List[str] = []
+
+    # Mandatory: company_id isolation (multi-tenant)
+    parts.append(f'company_id == "{company_id}"')
 
     # Category → forge_type filter
     if category:
