@@ -90,6 +90,36 @@ def create_router(
             logger.exception("Index failed")
             raise HTTPException(status_code=500, detail=str(e))
 
+    # ---- Prompt ----
+
+    @router.get("/prompt/{mid}")
+    async def get_prompt(mid: int):
+        """Return the prompt for a given media_file_id as a simple HTML page."""
+        from fastapi.responses import HTMLResponse
+        try:
+            fb_req = FeedbackRequest(media_file_id=mid)
+            fb_resp = await get_prompt_feedback(fb_req, db)
+        except Exception as e:
+            return HTMLResponse(
+                "<h2>Error</h2><p>" + str(e) + "</p><p><a href='#' onclick='window.close()'>Close</a></p>"
+            )
+        p = fb_resp.prompt or "(no prompt stored)"
+        n = fb_resp.world_forge_name or ""
+        return HTMLResponse(
+            '<!DOCTYPE html><html lang="zh"><head><meta charset="UTF-8">'
+            '<title>Prompt #' + str(mid) + '</title>'
+            '<style>body{font-family:Arial;max-width:800px;margin:30px auto;padding:20px}'
+            'h2{color:#2563eb}.box{background:#fffbeb;border:1px solid #f59e0b;border-radius:8px;'
+            'padding:18px;margin:12px 0}.prompt{font-size:15px;color:#333;white-space:pre-wrap;'
+            'line-height:1.6}.meta{font-size:12px;color:#888;margin-top:10px}a{color:#2563eb}'
+            '</style></head><body>'
+            '<h2>Prompt for Image #' + str(mid) + '</h2>'
+            '<div class="box"><div class="prompt">' + p + '</div></div>'
+            '<div class="meta">Name: ' + n + ' | Path: ' + (fb_resp.http_path or '') + '</div>'
+            "<p><a href='#' onclick='window.close()'>Close</a></p>"
+            '</body></html>'
+        )
+
     # ---- Stats ----
 
     @router.get("/stats")
