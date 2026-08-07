@@ -2,11 +2,6 @@ version: "3.8"
 
 services:
   picseek:
-    build:
-      context: .
-      args:
-        - http_proxy=http://10.212.4.93:3128
-        - https_proxy=http://10.212.4.93:3128
     image: picseek:v2.1
     container_name: picseek
     network_mode: host
