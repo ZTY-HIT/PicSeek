@@ -6,16 +6,21 @@ ARG https_proxy
 ENV http_proxy=$http_proxy
 ENV https_proxy=$https_proxy
 
-# Switch to Aliyun apt mirror (company proxy blocks some Ubuntu archives)
-RUN sed -i "s|http://archive.ubuntu.com|http://mirrors.aliyun.com|g" /etc/apt/sources.list && \
-    sed -i "s|http://security.ubuntu.com|http://mirrors.aliyun.com|g" /etc/apt/sources.list
-
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    python3.10 python3.10-dev python3-pip \
+# Remove 'universe' from apt sources (blocked by company proxy)
+# Then install available system packages without universe
+RUN sed -i '/universe/d' /etc/apt/sources.list && \
+    apt-get update && \
+    apt-get install -y --no-install-recommends \
+    python3.10 python3.10-dev \
     libgl1 libglib2.0-0 libsm6 libxext6 libxrender-dev libgomp1 \
+    wget ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
-    && update-alternatives --install /usr/bin/python python /usr/bin/python3.10 1 \
-    && python -m pip install --upgrade pip
+    && update-alternatives --install /usr/bin/python python /usr/bin/python3.10 1
+
+# Install pip via bootstrap script (python3-pip is in universe)
+RUN wget -q https://bootstrap.pypa.io/get-pip.py && \
+    python get-pip.py --no-cache-dir && \
+    rm get-pip.py
 
 WORKDIR /app
 
