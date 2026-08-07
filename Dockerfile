@@ -1,10 +1,14 @@
 FROM nvidia/cuda:11.8.0-base-ubuntu22.04
+
 # Proxy settings for apt/pip during build
 ARG http_proxy
 ARG https_proxy
 ENV http_proxy=$http_proxy
 ENV https_proxy=$https_proxy
 
+# Switch to Aliyun apt mirror (company proxy blocks some Ubuntu archives)
+RUN sed -i "s|http://archive.ubuntu.com|http://mirrors.aliyun.com|g" /etc/apt/sources.list && \
+    sed -i "s|http://security.ubuntu.com|http://mirrors.aliyun.com|g" /etc/apt/sources.list
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     python3.10 python3.10-dev python3-pip \
