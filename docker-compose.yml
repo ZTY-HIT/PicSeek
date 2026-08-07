@@ -1,0 +1,29 @@
+version: "3.8"
+
+services:
+  picseek:
+    build:
+      context: .
+      args:
+        - http_proxy=http://10.212.4.93:3128
+        - https_proxy=http://10.212.4.93:3128
+    image: picseek:v2.1
+    container_name: picseek
+    network_mode: host
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    volumes:
+      - ./milvus_data:/app/milvus_data
+      - ./.cache:/app/.cache
+      - ./media_pics.csv:/app/media_pics.csv:ro
+      - ./logs:/app/logs
+    environment:
+      - MILVUS_DB_PATH=/app/milvus_data/picseek.db
+      - IMAGE_CACHE_DIR=/app/.cache/images
+      - MODEL_CACHE_DIR=/app/.cache/modelscope
+    restart: unless-stopped
