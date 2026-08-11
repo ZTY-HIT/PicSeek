@@ -7,12 +7,18 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && update-alternatives --install /usr/bin/python python /usr/bin/python3.10 1 \
     && python -m pip install --upgrade pip
 
+# ---------- pip mirror (Tsinghua, fast for China) ----------
+RUN pip config set global.index-url https://pypi.tuna.tsinghua.edu.cn/simple && \
+    pip config set global.trusted-host pypi.tuna.tsinghua.edu.cn
+
 WORKDIR /app
 
-# Install PyTorch with CUDA 11.8
-RUN pip install --no-cache-dir torch==2.5.1 torchvision torchaudio --index-url https://download.pytorch.org/whl/cu118
+# PyTorch CUDA wheels - only available from official index (expect ~2GB, ~10-20 min)
+RUN pip install --no-cache-dir torch==2.5.1 torchvision torchaudio \
+    --index-url https://download.pytorch.org/whl/cu118 \
+    --trusted-host download.pytorch.org
 
-# Install remaining dependencies (Linux-safe subset)
+# Remaining 170+ packages from Tsinghua (fast)
 COPY requirements_docker.txt requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 

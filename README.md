@@ -1,4 +1,4 @@
-# PicSeek v2.1 —— 混合跨模态图片检索微服务（多租户）
+﻿# PicSeek v2.1 —— 混合跨模态图片检索微服务（多租户）
 
 [![Python](https://img.shields.io/badge/python-3.10-blue.svg)](https://www.python.org/)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
@@ -120,6 +120,60 @@ bash run_server.sh status   # 查看状态
 bash run_server.sh stop     # 停止
 bash run_server.sh restart  # 重启
 ```
+
+
+---
+
+## Docker 部署（推荐）
+
+本地构建镜像 → 传至服务器 → 一键启动，无需在服务器上配置 Conda 环境。
+
+### 1. 本地构建镜像（Windows / macOS）
+
+```bash
+docker build -t picseek:v2.1 .
+```
+
+### 2. 导出并上传至服务器
+
+```bash
+docker save picseek:v2.1 -o picseek_v2.1.tar
+scp picseek_v2.1.tar zhangtianyi@10.47.182.30:~/PicSeek/
+```
+
+> 若 scp 无法解析主机名，用服务器 IP 代替（如 `10.47.182.30`）。也可用 WinSCP 等工具传输。
+
+### 3. 服务器加载镜像
+
+```bash
+cd ~/PicSeek
+git pull origin codex/docker          # 拉取最新 docker-compose.yml
+docker load -i picseek_v2.1.tar        # 加载镜像（约 1-2 分钟）
+```
+
+### 4. 启动服务
+
+```bash
+docker-compose up -d                   # 后台启动
+```
+
+### 5. 验证
+
+```bash
+curl http://localhost:8080/api/v1/health
+# 浏览器访问: http://10.47.182.30:8080/
+```
+
+### 常用命令
+
+```bash
+docker-compose up -d        # 启动
+docker-compose down         # 停止
+docker-compose logs -f      # 查看日志
+docker-compose restart      # 重启
+```
+
+> **注意**：首次启动前需确保 `milvus_data/` 数据已就绪（通过 `python scripts/import_csv.py` 导入）。Docker 容器通过卷映射直接使用宿主机已入库的数据库。
 
 ---
 
