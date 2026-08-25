@@ -1,4 +1,4 @@
-﻿name: m2-encoder
+name: m2-encoder
 channels:
   - https://mirrors.tuna.tsinghua.edu.cn/anaconda/pkgs/msys2/
   - https://mirrors.tuna.tsinghua.edu.cn/anaconda/pkgs/r/
@@ -13,4 +13,3 @@ dependencies:
   - pip
   - pip:
       - -r requirements.txt
-prefix: D:\Users\anaconda3\envs\m2-encoder

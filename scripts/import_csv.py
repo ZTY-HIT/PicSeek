@@ -50,17 +50,18 @@ def main() -> None:
     db.connect()
     logger.info("Milvus connected. Indexed count: %d", db.count())
 
-    # Quick connectivity test
+    # Quick connectivity test (optional, via IMAGE_SERVER_URL)
     import httpx
-    test_url = "http://10.212.1.29:18088/"
-    try:
-        r = httpx.get(test_url, timeout=httpx.Timeout(10.0, connect=5.0), trust_env=False)
-        logger.info("Image server reachable: %s (status %d)", test_url, r.status_code)
-    except Exception as e:
-        logger.error("Image server unreachable: %s — %s", test_url, e)
-        logger.error("Please verify: curl -I %s", test_url)
-        db.close()
-        return
+    test_url = os.environ.get("IMAGE_SERVER_URL", "")
+    if test_url:
+        try:
+            r = httpx.get(test_url, timeout=httpx.Timeout(10.0, connect=5.0), trust_env=False)
+            logger.info("Image server reachable: %s (status %d)", test_url, r.status_code)
+        except Exception as e:
+            logger.error("Image server unreachable: %s — %s", test_url, e)
+            logger.error("Please verify: curl -I %s", test_url)
+            db.close()
+            return
 
     logger.info("Loading M2-Encoder (this may take 30-60s on first run)...")
     embedder = M2Embedding(device=DEVICE)

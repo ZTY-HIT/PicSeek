@@ -21,7 +21,7 @@ activate_conda() {
     for candidate in \
         "$HOME/anaconda3/etc/profile.d/conda.sh" \
         "$HOME/miniconda3/etc/profile.d/conda.sh" \
-        "/usr/bestv/zhangtianyi/miniconda3/etc/profile.d/conda.sh" \
+        "$HOME/miniconda3/etc/profile.d/conda.sh" \
         "/opt/conda/etc/profile.d/conda.sh"; do
         if [ -f "$candidate" ]; then
             source "$candidate"
